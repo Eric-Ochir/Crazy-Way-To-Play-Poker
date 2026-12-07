@@ -1,0 +1,22 @@
+[project]
+name = "crazy-way-to-play-poker"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Erdene-Ochir Ochirgarav", email = "erdeneochirochirgarav@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "chromadb>=1.5.9",
+    "fastapi[all]>=0.165.2",
+    "groq>=1.7.0",
+    "python-dotenv>=1.2.4",
+    "sqlalchemy>=2.1.10",
+]
+
+[project.scripts]
+crazy-way-to-play-poker = "crazy_way_to_play_poker:main"
+
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
