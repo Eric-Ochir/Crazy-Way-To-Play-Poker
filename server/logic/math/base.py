@@ -3,6 +3,9 @@ from treys import Card, Evaluator, Deck
 import math
 
 class Player:
+    """
+    This class takes player details from table, and defines player object's behaivor.
+    """
     def __init__(self, hand, street, position, action, amount, pot_size, board):
         self.hand = hand
         self.street = street
@@ -13,74 +16,152 @@ class Player:
         self.board = board
 
 class Opponent:
-    def __init__(self, position, type, action):
+    """
+    This class takes opponent details from table, and defines each opponents behaivor.
+    """
+    def __init__(self, position, type, action, ranges, out_cards):
         self.position = position
         self.type = type
         self.action = action
+        self.ranges = ranges
+        self.out_cards = out_cards
 
-    def calculate_hand_range(self, out_cards, cards):
-        hand_range = cards[self.position][self.type][self.action]
-        for hand in hand_range:
-            for card in out_cards:
-                if card in hand:
-                    hand_range.remove(hand)
-        return  hand_range
+    def grab_range(self):
+        """
+        This method goes inside dictionary of hand_rank.json and grabs 
+        and returns specific hand range list based on opponent's position, type, and action.
+        """
+        return self.ranges[self.position][self.type][self.action]
+    
+    def calculate_hand_range(self):
+        """
+        This method checks if player's hand is in oppenent's 
+        range list and filters out hands that has same as player's cards.
+        """
+        return [hand for hand in self.grab_range() if set(self.out_cards).isdisjoint(hand[:2])]
 
 class Simulator:
-    def __init__(self, player: Player, opp_list, deck):
+    """
+    This class defines behaivor of simulator object that runs 10000 times on each hand of player
+    and provides important details to make informed decisions.
+    """
+    def __init__(self, player: Player, opp_list):
         self.player = player
         self.opponets = opp_list
         self.deck = Deck()
         self.evaluator = Evaluator()
         self.wins = 0
 
+    def all_players_hand_range(self):
+        """
+        This method gets raw hand range for each opponent from hand_rank.json 
+        then splits that list into 2 lists. One list that contains only hands 
+        and other list that contains only weights
+
+        It only takes self as a parameter
+
+        It uses 'calculate_hand_range()' method to get each opponent's range
+        """
+        raw_hand_range = [opp.calculate_hand_range() for opp in self.opponents]
+        only_hands = [[[Card.new(card) for card in hand[:2]] 
+                                       for hand in h_range] 
+                                       for h_range in raw_hand_range]
+        only_weights = [[hand[-1] for hand in h_range] 
+                                  for h_range in raw_hand_range]
+        return only_hands, only_weights
+
+    def out_cards_list(self):
+        hero_hand = {Card.new(card) for card in self.player.hand}
+        board = {Card.new(card) for card in self.player.board}
+        return hero_hand + board
+
+    def deck_set(self):
+        return {Card.new(card) for card in self.deck.cards if card not in self.out_cards_list()}
+    
+    def preparing_unique_opp(dead_cards, hands_list, weights_list):
+        """
+        This method turns raw opponent hand list and weight list into unique lists 
+        by filtering cards that are already given to previous players or our in the board.
+
+        It takes 3 parameters:
+            1. dead_cards which is list of already known cards
+            2. hands_list which is each opponents chosen raw hand ranges
+            3. weights_list which is list weights of each hand in hands_list
+        
+        It returns tuple of 2 lists:
+            1. unique_hands which is hand range of each opponent 
+            that does not contain same cards in dead_cards set
+        """
+        unique_hands = []
+        unique_weights = []
+        for hand, weight in zip(hands_list, weights_list):
+            if hand[0] not in dead_cards and hand[1] not in dead_cards:
+                unique_hands.append(hand)
+                unique_weights.append(weight)
+        return unique_hands, unique_weights
+
+    def choosing_hands(self):
+        """
+        This method chooses random hand for each opponent based on their unique lists.
+        It also updates dead cards after dealing card for each opponent.
+
+        It takes only self as a parameter to zip each opponent's hand range list and weight
+
+        It uses 'preparing_unique_opp()' to filter out cards that are already out
+
+        It returns all opponents chosen hands as a all_opp_hands list and all knowb cards as a dead_cards set
+        """
+        dead_cards = self.out_cards_list()
+        only_hands = self.all_players_hand_range()[0]
+        only_weights = self.all_players_hand_range()[1]
+        all_opp_hands = []
+        for hands_list, weights_list in zip(only_hands, only_weights):
+            opp_hnds, opp_weights = self.preparing_unique_opp(dead_cards, hands_list, weights_list)[0]
+            chosen_hand = random.choices(opp_hnds, weights=opp_weights, k=1)[0]
+            all_opp_hands.append(chosen_hand)
+            dead_cards.update(chosen_hand)
+        return all_opp_hands, dead_cards
+
+    #Endees dooshoo zasna
+
     def simulate(self):
-        all_opp_range = [opp.calculate_hand_range() for opp in self.opponents]
-        hands = [[(Card.new(card) for card in hand[:2]) for hand in h_range] for h_range in all_opp_range]
-        weights = [[hand[-1] for hand in h_range] for h_range in all_opp_range]
-        ties = 0
-        hero_hand = {Card.new(card) for card in self.player}
-        games = 10000
-        while games > 0:
-            all_hands = [hero_hand]
-            deck = (Card.new(card) for card in self.deck.cards if card not in self.player.hand)
-            for opp_package in zip(hands, weights):
-                for hand in opp_package[0]:
-                    for out_card in all_hands:
-                        if hand[0] or hand[1] in out_card:
-                            opp_package[0].remove(hand)
-                all_hands.append(set(random.choices(opp_package[0], weights=opp_package[1])[0]))
-
-            all_hands.remove(hero_hand)
-
-            known_cards = {card for hand in all_hands for card in hand}
+        """
+        This method runs the simulation 10000 times based on hand of player
+        and hand range of all opponents.
+        """
+        for i in range(1, 10001):
+            #choosing_hands function goes here and gets invoked 10000 times
+            #for each time all_opp_hands and dead_cards would be different
+            #then I need to calculate each players point based on board and hand 
 
             if self.player.street == "preflop":
-                deck = {card for card in deck if card not in known_cards}
+                deck = [card for card in deck if card not in known_cards]
                 board = random.sample(deck, 5)
             elif self.player.street == "flop":
-                deck = {card for card in deck if card not in known_cards}
+                deck = [card for card in deck if card not in known_cards]
                 board = random.sample(deck, 3)
             elif self.player.street == "turn":
-                deck = {card for card in deck if card not in known_cards | card not in self.player.board}
+                deck = [card for card in deck if card not in known_cards | card not in self.player.board]
                 board = random.sample(deck, 1)
             elif self.player.street == "river":
-                deck = {card for card in deck if card not in known_cards | card not in self.player.board}
+                deck = [card for card in deck if card not in known_cards | card not in self.player.board]
                 board = random.sample(deck, 1)
 
-            for hd in all_hands:
+            evaluted_all_hands = sorted([self.evaluator.evaluate(board, hand) for hand in all_hands])
+        
+            strongest = evaluted_all_hands[0]
 
-                # Bug neg ursuldugchiig ylah burt 1 wins nemegdej baina 
-
-                if self.evaluator.evaluate(board, hd) > self.evaluator.evaluate(board, hero_hand):
-                    wins += 1
-                elif self.evaluator.evaluate(board, hd) == self.evaluator.evaluate(board, hero_hand):
+            ties = 0
+            for i in range(1, len(evaluted_all_hands)):
+                if evaluted_all_hands[i] == strongest:
                     ties += 1
-                else:
-                    continue
+
+            if self.evaluator.evaluate(board, hero_hand) < strongest:
+                wins += 1
+            elif self.evaluator.evaluate(board, hero_hand) == strongest:
+                wins += 1/2
                 if ties > 0:
-                    wins += 1/ties
-            games = -1 
+                    wins += 1/(ties + 2)
 
     def ev(self):
         return ((self.wins/10000) * self.player.pot_size) + (((10000 - self.wins) / 10000) * (-(self.player.amount)))
