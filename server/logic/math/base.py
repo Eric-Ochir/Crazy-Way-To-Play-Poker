@@ -41,11 +41,11 @@ class Opponent:
         self.ranges = ranges
         self.out_cards = out_cards
 
-    def grab_range(self):
+    def grab_range(self) -> list:
         """Grabs nested hand range list for opponent."""
         return self.ranges[self.position][self.type][self.action]
     
-    def calculate_hand_range(self):
+    def calculate_hand_range(self) -> list:
         """Calculates hand range for each opponent"""
         return [hand for hand in self.grab_range() if set(self.out_cards).isdisjoint(hand[:2])]
 
@@ -68,7 +68,7 @@ class Simulator:
         self.matches = number
         self.wins = 0
 
-    def separating_hands_weights(self):
+    def separating_hands_weights(self) -> tuple:
         """Split raw hand range of each opponent into hands and weights lists.
         Returns:
             -only_hands: Nested list of card pairs for each opponent.
@@ -82,7 +82,7 @@ class Simulator:
                                   for h_range in raw_hand_range]
         return only_hands, only_weights
 
-    def out_cards_list(self):
+    def out_cards_list(self) -> tuple:
         """Turns player hand and current board into ingers.
 
         Returns:
@@ -95,11 +95,11 @@ class Simulator:
         dead_cards = hero_hand | board
         return dead_cards, hero_hand
 
-    def deck_set(self):
+    def deck_set(self) -> set:
         """Turns deck cards into set of integer numbers."""
         return {card for card in self.deck.cards if card not in self.out_cards_list()[0]}
     
-    def preparing_unique_opp(self, dead_cards, hands_list, weights_list):
+    def preparing_unique_opp(self, dead_cards, hands_list, weights_list) -> tuple:
         """Filter out opponent hands that collide already existing cards.
 
         args:
@@ -119,7 +119,7 @@ class Simulator:
                 unique_weights.append(weight)
         return unique_hands, unique_weights
 
-    def choosing_hands(self):
+    def choosing_hands(self) -> tuple:
         """Choose random hand from unique lists for each opponent.
 
         Returns:
@@ -130,29 +130,33 @@ class Simulator:
         only_hands, only_weights = self.separating_hands_weights()
         all_opp_hands = []
         for hands_list, weights_list in zip(only_hands, only_weights):
-            opp_hnds, opp_weights = self.preparing_unique_opp(dead_cards, hands_list, weights_list)
+            opp_hnds, opp_weights = self.preparing_unique_opp(dead_cards=dead_cards, hands_list=hands_list, weights_list=weights_list)
             chosen_hand = random.choices(opp_hnds, weights=opp_weights, k=1)[0]
             all_opp_hands.append(chosen_hand)
             dead_cards.update(chosen_hand)
         return all_opp_hands, dead_cards
 
-    def simulate(self):
+    def simulate(self) -> None:
         """Runs Monte Carlo Simulation for 10000 times."""
         for _ in range(self.matches):
             opps_chosen_hands, all_dead_cards = self.choosing_hands()
+
             raw_deck = self.deck_set()
             deck = [card for card in raw_deck if card not in all_dead_cards]
 
+            board = [Card.new(card) for card in self.player.board]
+
             if self.player.street == "preflop":
-                board = random.sample(deck, 5)
+                board += random.sample(deck, 5)
             elif self.player.street == "flop":
-                board = random.sample(deck, 3)
+                board += random.sample(deck, 3)
             elif self.player.street == "turn":
-                board = random.sample(deck, 1)
+                board += random.sample(deck, 1)
             elif self.player.street == "river":
-                board = random.sample(deck, 1)
+                board += random.sample(deck, 1)
 
             opponets_scores = sorted([self.evaluator.evaluate(board, hand) for hand in opps_chosen_hands])
+
             player_hand = list(self.out_cards_list()[1])
             player_score = self.evaluator.evaluate(board, player_hand)
         
@@ -170,12 +174,12 @@ class Simulator:
                 else:
                     self.wins += 1/2
 
-    def ev(self):
+    def ev(self) -> float:
         """Calculates expected value (EV) of player's decision."""
         return ((self.wins / self.matches) * self.player.pot_size) + (((self.matches - self.wins) / self.matches) * (-(self.player.amount)))
    
-    def standard_dev(self):
+    def standard_dev(self) -> float:
         """Calculates standard deviation (STD) of player's decision."""
-        var = (self.wins / self.matches) * math.pow(self.player.pot_size - self.ev()) 
-        + ((self.matches - self.wins) / self.matches) * math.pow(-(self.player.amount - self.ev()))
+        var = (self.wins / self.matches) * math.pow(self.player.pot_size - self.ev(), 2) 
+        + ((self.matches - self.wins) / self.matches) * math.pow(-(self.player.amount - self.ev()), 2)
         return math.sqrt(var)
